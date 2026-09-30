@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import { serve } from "@hono/node-server";
 import { evaluateAssertions, POSIX_EXIT_CODES } from "./cli/assertions.js";
@@ -7,10 +8,13 @@ import { parseCliArgs } from "./cli/parser.js";
 import { launchTuiMode } from "./cli/tui.js";
 import { sniffProjectRoutes } from "./core/ast-sniffer.js";
 import { BenchmarkEngine } from "./core/benchmark.js";
+import { collectionFromRoutes, executeCollection, writeCollection } from "./core/collection.js";
 import { compareJsonStructures } from "./core/diff.js";
 import { CoreHttpEngine } from "./core/http.js";
 import { createMockServer } from "./core/mock.js";
 import { transpileToCode } from "./core/transpiler.js";
+import { WorkflowEngine } from "./core/workflow.js";
+import { loadWorkflowFile, toEngineSteps } from "./core/workflow-file.js";
 import { createWebServer } from "./server/app.js";
 
 async function findAvailablePort(startPort: number): Promise<number> {
@@ -42,7 +46,9 @@ async function main() {
   \x1b[33mweb\x1b[0m [--port 4000]       Launch Web UI with CORS bypass proxy
   \x1b[33mmock\x1b[0m [--port 8080]      Launch zero-latency local AST mock API server
   \x1b[33mdiff\x1b[0m <url1> <url2>      Visual structural JSON diffing engine
-  \x1b[33msniff\x1b[0m [dir]             Scan local source code AST for API routes
+  \x1b[33msniff\x1b[0m [dir] [--write file]  Static route discovery (Express/Hono, Nest, FastAPI)
+  \x1b[33mrun\x1b[0m <collection.json> [--base-url URL]  Replay a route collection
+  \x1b[33mworkflow\x1b[0m <file.yml> [--base-url URL]  Run a login-then-call workflow
   \x1b[33mbench\x1b[0m <url> -n 100 -c 10  Run high-throughput HTTP load benchmark
   \x1b[33mcompletion\x1b[0m [zsh|bash|fish] Generate shell auto-completion script
 
@@ -128,16 +134,29 @@ async function main() {
   }
 
   if (firstCommand === "sniff") {
-    const targetDir = rawArgs[1] || process.cwd();
-    console.log(`\n\x1b[1m\x1b[32m[AST Sniffer] Scanning routes in ${targetDir}...\x1b[0m\n`);
+    let targetDir = process.cwd();
+    let writePath: string | undefined;
+    for (let i = 1; i < rawArgs.length; i++) {
+      if (rawArgs[i] === "--write" && rawArgs[i + 1]) {
+        writePath = rawArgs[++i];
+      } else if (!rawArgs[i].startsWith("-")) {
+        targetDir = rawArgs[i];
+      }
+    }
+    console.log(`\n\x1b[1m\x1b[32m[Route discovery] Scanning ${targetDir}...\x1b[0m\n`);
     const routes = sniffProjectRoutes(targetDir);
+
+    if (writePath) {
+      writeCollection(writePath, collectionFromRoutes(routes));
+      console.log(`Wrote ${routes.length} routes to ${writePath}`);
+    }
 
     if (routes.length === 0) {
       console.log(`\x1b[33mNo routes detected in this directory.\x1b[0m`);
       return;
     }
 
-    console.log(`\x1b[1mDiscovered ${routes.length} AST Routes:\x1b[0m\n`);
+    console.log(`\x1b[1mDiscovered ${routes.length} routes:\x1b[0m\n`);
     routes.forEach((r) => {
       const secTag = r.requiresAuth ? `\x1b[31m[Auth]\x1b[0m` : `\x1b[32m[Public]\x1b[0m`;
       console.log(
@@ -146,6 +165,63 @@ async function main() {
     });
     console.log("");
     return;
+  }
+
+  if (firstCommand === "run") {
+    const filePath = rawArgs[1];
+    if (!filePath) {
+      console.error("Usage: api-quick run <collection.json> [--base-url URL]");
+      process.exit(POSIX_EXIT_CODES.EXIT_SYNTAX_ERROR);
+    }
+    const collection = JSON.parse(readFileSync(filePath, "utf8"));
+    const baseFlag = rawArgs.indexOf("--base-url");
+    const baseUrl = baseFlag !== -1 ? rawArgs[baseFlag + 1] : collection.baseUrl;
+    if (!baseUrl) {
+      console.error("Missing --base-url or collection.baseUrl");
+      process.exit(POSIX_EXIT_CODES.EXIT_SYNTAX_ERROR);
+    }
+    const code = await executeCollection(collection, baseUrl);
+    process.exit(code);
+  }
+
+  if (firstCommand === "workflow") {
+    const filePath = rawArgs[1];
+    if (!filePath) {
+      console.error("Usage: api-quick workflow <file.yml> [--base-url URL]");
+      process.exit(POSIX_EXIT_CODES.EXIT_SYNTAX_ERROR);
+    }
+    const workflowFile = loadWorkflowFile(filePath);
+    const baseFlag = rawArgs.indexOf("--base-url");
+    const baseUrl = baseFlag !== -1 ? rawArgs[baseFlag + 1] : workflowFile.baseUrl;
+    if (!baseUrl) {
+      console.error("Missing --base-url or workflow baseUrl");
+      process.exit(POSIX_EXIT_CODES.EXIT_SYNTAX_ERROR);
+    }
+    const engine = new WorkflowEngine();
+    const results = await engine.runWorkflow(toEngineSteps(workflowFile), { baseUrl });
+    let failed = false;
+    for (const step of workflowFile.steps) {
+      const result = results.find((item) => item.stepId === step.id);
+      if (!result) {
+        console.error(`Workflow step missing: ${step.id}`);
+        failed = true;
+        continue;
+      }
+      console.log(`${step.id} ${result.status} ${result.url}`);
+      if (step.expectStatus !== undefined && result.status !== step.expectStatus) {
+        console.error(`Assertion failed: ${step.id} expected ${step.expectStatus}, got ${result.status}`);
+        failed = true;
+      }
+      if (step.extract) {
+        for (const key of Object.keys(step.extract)) {
+          if (result.extractedValues[key] === undefined || result.extractedValues[key] === "") {
+            console.error(`Extractor empty: ${step.id} ${key}`);
+            failed = true;
+          }
+        }
+      }
+    }
+    process.exit(failed ? POSIX_EXIT_CODES.EXIT_ASSERTION_FAILED : POSIX_EXIT_CODES.EXIT_SUCCESS);
   }
 
   if (firstCommand === "bench") {

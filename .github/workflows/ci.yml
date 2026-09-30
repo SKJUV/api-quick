@@ -33,8 +33,27 @@ jobs:
       - name: Install Package Globally for E2E Assertions Test
         run: npm install -g .
 
-      - name: Test AST Route Sniffer
-        run: api-quick sniff
+      - name: Test route discovery
+        run: |
+          api-quick sniff examples/express-app
+          api-quick sniff examples/fastapi-app
+          api-quick sniff examples/nest-app
+
+      - name: Test collection and workflow example
+        run: |
+          node examples/express-app/server.mjs > /tmp/api-quick-port &
+          SERVER_PID=$!
+          sleep 0.3
+          PORT=$(cat /tmp/api-quick-port)
+          BASE="http://127.0.0.1:${PORT}"
+          api-quick run examples/express-app/pass.collection.json --base-url "$BASE"
+          set +e
+          api-quick run examples/express-app/fail.collection.json --base-url "$BASE"
+          FAIL_CODE=$?
+          set -e
+          test "$FAIL_CODE" -ne 0
+          api-quick workflow examples/express-app/login-then-me.yml --base-url "$BASE"
+          kill "$SERVER_PID"
 
       - name: Test Mock Server & CI Assertions
         run: |

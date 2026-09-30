@@ -1,0 +1,16 @@
+name: login-then-me
+steps:
+  - id: login
+    name: Login
+    method: POST
+    url: "{{baseUrl}}/login"
+    body: "{}"
+    extract:
+      authToken: $.token
+  - id: me
+    name: Me
+    method: GET
+    url: "{{baseUrl}}/me"
+    headers:
+      Authorization: "Bearer {{authToken}}"
+    expectStatus: 200

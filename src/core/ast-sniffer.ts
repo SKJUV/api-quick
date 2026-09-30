@@ -162,9 +162,11 @@ export function sniffProjectRoutes(targetDir: string = process.cwd()): Discovere
         const lineNum = index + 1;
 
         // Express / Fastify / Hono: app.get("/path"), router.post("/path")
-        const expressMatch = lineText.match(
-          /(?:app|router|server|instance|hono)\.(get|post|put|delete|patch|all)\s*\(\s*["']([^"']+)["']/i,
-        );
+        const expressMatch = lineText.includes("@")
+          ? null
+          : lineText.match(
+              /(?:app|router|server|instance|hono)\.(get|post|put|delete|patch|all)\s*\(\s*["']([^"']+)["']/i,
+            );
         if (expressMatch) {
           const method = expressMatch[1].toUpperCase() === "ALL" ? "GET" : expressMatch[1].toUpperCase();
           let rawPath = expressMatch[2];

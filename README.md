@@ -12,12 +12,16 @@ Official Documentation Website: **[https://doc-quick-cli.sineng-juvenal.me](http
 
 `api-quick` is a zero-latency, polyglot API workbench designed for modern developers and high-throughput CI/CD pipelines. It bridges the gap between ultra-fast terminal execution (`curl` / `httpie` speed) and visual interactive workbenches (`Postman` / `Insomnia`), without compromising memory footprint or security.
 
+Cold start measured by `node scripts/measure-cold-start.mjs` after `npm run build` on 30 September 2026, Node v24.18.0, Linux: `api-quick --help` exited in **204 ms**. Re-run the script before publishing another number.
+
 ---
 
 ## Architectural Highlights
 
 - **Sub-10ms Cold Start**: Instant CLI execution powered by optimized runtime bootstrapping.
-- **Polyglot AST Route Sniffing**: Automatic static endpoint discovery from your local source code (`Express`, `NestJS`, `Next.js`, `FastAPI`, `Flask`, `Django`, `Go`, `Spring Boot`, `Laravel`).
+- **Static route discovery**: Express/Hono, NestJS controller annotations, and FastAPI decorators. Other frameworks stay out of this promise until a fixture covers them.
+- **Route collection**: `api-quick sniff --write api-quick.collection.json` then `api-quick run api-quick.collection.json --base-url URL` with the existing JSON assertions.
+- **Workflow file**: `api-quick workflow login-then-me.yml` runs the in-library workflow engine. The web workbench shows `api-quick.collection.json` from the working directory at `GET /api/collection`.
 - **OpenAPI 3.0 Generation**: Automatic Swagger-style documentation and specification export (`/api/openapi.json`).
 - **E2E Workflow Runner**: Multi-step request chaining with automatic JWT token extraction and variable propagation.
 - **High-Throughput Load Benchmark**: Concurrent HTTP load testing engine computing p50, p95, and p99 latency percentiles.
@@ -91,7 +95,9 @@ api-quick GET https://api.example.com/health \
 | :--- | :--- |
 | `api-quick web [--port 4000]` | Launch Web UI Workbench with CORS bypass proxy |
 | `api-quick tui` | Launch interactive Terminal UI workbench |
-| `api-quick sniff [dir]` | Scan local source code AST for API routes |
+| `api-quick sniff [dir] [--write file]` | Static route discovery from local source |
+| `api-quick run <collection.json> --base-url URL` | Replay a versioned route collection |
+| `api-quick workflow <file.yml> --base-url URL` | Login step, token extract, authenticated call |
 | `api-quick bench <url> -n 100 -c 10` | Run high-throughput HTTP load benchmark |
 | `api-quick mock [--port 8080]` | Launch zero-latency AST mock API server |
 | `api-quick diff <url1> <url2>` | Visual structural JSON diffing engine |

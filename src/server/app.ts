@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { evaluateJsonAssertion } from "../cli/assertions.js";
@@ -30,7 +32,18 @@ export function createWebServer(currentPort: number = 4000) {
 
   app.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"] }));
 
-  app.get("/api/health", (c) => c.json({ status: "ok", engine: "api-quick", version: "1.1.0" }));
+  app.get("/api/health", (c) => c.json({ status: "ok", engine: "api-quick", version: "1.2.0" }));
+
+  app.get("/api/collection", (c) => {
+    const filePath = path.join(process.cwd(), "api-quick.collection.json");
+    if (!existsSync(filePath)) {
+      return c.json({ present: false, collection: null });
+    }
+    return c.json({
+      present: true,
+      collection: JSON.parse(readFileSync(filePath, "utf8")),
+    });
+  });
 
   app.get("/api/routes", (c) => {
     const rawRoutes = sniffProjectRoutes();
@@ -725,7 +738,7 @@ function getWebUiHtml(): string {
       <div class="card glass">
         <div class="card-header">
           <span>Swagger Grouped Routes (<span id="routeCount">0</span>)</span>
-          <button id="resniffBtn" class="btn-secondary">Refresh AST</button>
+          <button id="resniffBtn" class="btn-secondary">Refresh routes</button>
         </div>
         <div class="search-input-box">
           <input type="text" id="routeSearchInput" placeholder="Filter routes..." />
@@ -736,6 +749,7 @@ function getWebUiHtml(): string {
           </select>
         </div>
         <div id="routeList" class="route-list"></div>
+        <pre id="collectionView" style="margin: 12px; font-size: 0.75rem; white-space: pre-wrap;"></pre>
       </div>
 
       <!-- Center: HTTP Request Builder & Assertions -->
@@ -1066,6 +1080,12 @@ Min / Avg / Max     : \${r.minMs}ms / \${r.avgMs}ms / \${r.maxMs}ms\`;
         allRoutes = data.routes || [];
         document.getElementById('routeCount').textContent = data.count || 0;
         renderRoutes();
+        const collectionRes = await fetch("/api/collection");
+        const collectionData = await collectionRes.json();
+        const collectionView = document.getElementById("collectionView");
+        collectionView.textContent = collectionData.present
+          ? JSON.stringify(collectionData.collection, null, 2)
+          : "No api-quick.collection.json in the working directory.";
       } catch (err) {
         routeList.innerHTML = '<div style="padding:10px; color:var(--red);">Failed to load routes</div>';
       }

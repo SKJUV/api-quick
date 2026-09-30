@@ -1,6 +1,6 @@
 {
   "name": "@skjuve/api-quick",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "High-Performance Multi-Interface HTTP Engine, Automation & API Workbench",
   "main": "dist/index.js",
   "module": "dist/index.js",
@@ -39,7 +39,6 @@
     "cli",
     "workbench",
     "rest",
-    "graphql",
     "openapi",
     "postman",
     "httpie",
@@ -54,7 +53,8 @@
   "dependencies": {
     "@hono/node-server": "^1.13.0",
     "hono": "^4.7.0",
-    "undici": "^7.3.0"
+    "undici": "^7.3.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.6",
