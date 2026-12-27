@@ -19,16 +19,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm install
 
       - name: Verify TypeScript Compilation
         run: npm run build
 
-      - name: Run Type Checks
-        run: npm run lint
+      - name: Run Type Checks & Unit Tests
+        run: npm run typecheck && npm run lint && npm run test
 
       - name: Install Package Globally for E2E Assertions Test
         run: npm install -g .
